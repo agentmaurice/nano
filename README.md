@@ -1,6 +1,6 @@
 # AgentMaurice Nano
 
-**AgentMaurice Nano** (`nano-maurice`) is a lightweight, standalone Rust edge node for [AgentMaurice](https://agentmaurice.app). It bridges local devices and home/site services (Home Assistant, MQTT, Zigbee2MQTT, Tasmota, Linux GPIO/I2C) to an AgentMaurice instance over mutually authenticated MQTT 5 or relay-only Iroh, using signed offline capabilities and explicit owner mandates.
+**AgentMaurice Nano** (`nano-maurice`) is a lightweight, standalone Rust edge node for [AgentMaurice](https://agentmaurice.app). It bridges local devices and home/site services (Home Assistant, MQTT, Zigbee2MQTT, Tasmota, Linux GPIO/I2C, and optional opt-in host shell control) to an AgentMaurice instance over mutually authenticated MQTT 5 or relay-only Iroh, using signed offline capabilities and explicit owner mandates.
 
 > This is a **binary-only public distribution repository** (releases, checksums, Minisign signatures, and install scripts).
 
@@ -49,6 +49,35 @@ Minimal multi-arch scratch image (~7 MB uncompressed, static musl binary + root 
 
 ---
 
+## Opt-In Host Shell Control (Disabled by Default)
+
+Starting with **v0.1.2**, `nano-maurice` supports optional host shell execution (`e<id>.am_shell.cmd.exec`). It is **strictly disabled by default** and requires **all three** explicit opt-ins:
+
+1. **Configuration (`nano-maurice.toml`)**:
+   ```toml
+   [shell]
+   enabled = true
+   allowed_cwd = ["/srv/work"]   # optional: confine cwd to canonicalized absolute directories
+   max_timeout_ms = 9000         # optional: 100..=15000 (bounded by limits.call_timeout_ms)
+   max_output_bytes = 8192       # optional: 256..=16384 combined UTF-8 stdout + stderr cap
+   env_allowlist = []            # optional: extra env vars (environment is cleared by default)
+   # program = "sh"              # Unix: "sh" (default); Windows: "cmd" (default) or "powershell"
+
+   [[endpoint]]
+   id = 10
+   kind = "shell"
+   backend = "local"
+   ```
+2. **Startup flag**: pass `--enable-shell` explicitly to `run` or `mqtt-server` (starting without `--enable-shell` fails closed with exit code `78`):
+   ```sh
+   nano-maurice --config /etc/nano-maurice/nano-maurice.toml run --enable-shell
+   ```
+3. **Owner mandate**: explicitly approve the `nano.e10.am_shell.cmd.exec` mandate during pairing.
+
+Commands run with a cleared environment (`env_clear()` plus a minimal baseline allowlist), `stdin` closed, strict UTF-8 output bounds, and process-tree termination on timeout (Unix `killpg` process groups / Windows Job Objects with `CREATE_SUSPENDED`).
+
+---
+
 ## Manual Verification (Minisign & SHA-256)
 
 Every release archive includes a `.sha256` checksum and a prehashed Minisign Ed25519 signature (`.minisig`).
@@ -62,9 +91,9 @@ RWTsM84NiUxUTEn5RDOtZ/pnx23Z0GnCXWuCk05zgWhtca1uGnRAGISj
 Example verification (Linux / macOS):
 
 ```sh
-sha256sum -c nano-maurice_v0.1.1_linux_amd64_musl.tar.gz.sha256
+sha256sum -c nano-maurice_v0.1.2_linux_amd64_musl.tar.gz.sha256
 minisign -V -P RWTsM84NiUxUTEn5RDOtZ/pnx23Z0GnCXWuCk05zgWhtca1uGnRAGISj \
-  -m nano-maurice_v0.1.1_linux_amd64_musl.tar.gz
+  -m nano-maurice_v0.1.2_linux_amd64_musl.tar.gz
 ```
 
 ---
